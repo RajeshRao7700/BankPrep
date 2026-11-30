@@ -27,9 +27,15 @@ import {
   getMockTests,
   getNotes,
   getStudyTasks,
-  getAllSyllabusTopics
+  getAllSyllabusTopics,
+  getActiveUserId,
+  gatherUserCloudData,
+  populateLocalFromCloud
 } from '../lib/storage';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { SupabaseStatusBadge } from '../components/common/SupabaseStatusBadge';
+import { SETUP_SQL_SCRIPT, saveUserToCloud, fetchUserDataFromCloud } from '../lib/supabaseSync';
+import { Copy, Check, ExternalLink } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
   const [profile, setProfile] = useState(getUserProfile());
@@ -50,11 +56,71 @@ export const SettingsPage: React.FC = () => {
   const [supabaseAnonKey, setSupabaseAnonKey] = useState(settings.supabaseAnonKey || '');
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
+  const [showSqlBox, setShowSqlBox] = useState(false);
 
   useEffect(() => {
     setProfile(getUserProfile());
     setSettings(getAppSettings());
   }, []);
+
+  const handleManualCloudSync = async () => {
+    const currentId = getActiveUserId();
+    if (!currentId || currentId.endsWith('_default') || currentId.endsWith('_logged_out')) {
+      setToastMessage('Please register or log in first to sync personal data to Supabase.');
+      setTimeout(() => setToastMessage(null), 3000);
+      return;
+    }
+
+    setSyncLoading(true);
+    try {
+      const data = gatherUserCloudData(currentId);
+      const ok = await saveUserToCloud(data);
+      if (ok) {
+        setToastMessage('✅ All study data successfully synced to Supabase cloud!');
+      } else {
+        setToastMessage('⚠️ Cloud sync failed. Please ensure the database table is created.');
+      }
+    } catch (e: any) {
+      setToastMessage(`Sync error: ${e?.message || 'Failed'}`);
+    } finally {
+      setSyncLoading(false);
+      setTimeout(() => setToastMessage(null), 3500);
+    }
+  };
+
+  const handleFetchFromCloud = async () => {
+    const currentId = getActiveUserId();
+    if (!currentId || currentId.endsWith('_default') || currentId.endsWith('_logged_out')) {
+      setToastMessage('Please register or log in first to fetch cloud data.');
+      setTimeout(() => setToastMessage(null), 3000);
+      return;
+    }
+
+    setSyncLoading(true);
+    try {
+      const cloudRecord = await fetchUserDataFromCloud(currentId);
+      if (cloudRecord) {
+        populateLocalFromCloud(cloudRecord);
+        setProfile(getUserProfile());
+        setToastMessage('✅ Latest data restored from Supabase!');
+      } else {
+        setToastMessage('⚠️ No cloud record found for current user.');
+      }
+    } catch (e: any) {
+      setToastMessage(`Fetch error: ${e?.message || 'Failed'}`);
+    } finally {
+      setSyncLoading(false);
+      setTimeout(() => setToastMessage(null), 3500);
+    }
+  };
+
+  const handleCopySql = () => {
+    navigator.clipboard.writeText(SETUP_SQL_SCRIPT);
+    setCopiedSql(true);
+    setTimeout(() => setCopiedSql(false), 2500);
+  };
 
   const handleSaveProfile = () => {
     const updatedProfile = saveUserProfile({
@@ -386,21 +452,94 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Supabase Config */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Database className="w-4 h-4 text-emerald-500" />
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Supabase Live Connection
+                  Supabase Live Connection & Cloud Sync
                 </span>
               </div>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                isSupabaseConfigured() 
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' 
-                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-              }`}>
-                {isSupabaseConfigured() ? 'Connected' : 'Local Storage Mode'}
-              </span>
+              <SupabaseStatusBadge />
+            </div>
+
+            {/* Cloud Sync Actions */}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Multi-Device Cloud Sync
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  Auto-syncs on every change
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleManualCloudSync}
+                  disabled={syncLoading}
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncLoading ? 'animate-spin' : ''}`} />
+                  Sync to Cloud Now
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFetchFromCloud}
+                  disabled={syncLoading}
+                  className="py-1.5 px-3 rounded-lg bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600 font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Fetch Latest
+                </button>
+              </div>
+            </div>
+
+            {/* 1-Click Database Setup Script Toggle */}
+            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40 space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold text-indigo-950 dark:text-indigo-200">
+                    Supabase PostgreSQL Table Setup
+                  </p>
+                  <p className="text-[10px] text-indigo-700/80 dark:text-indigo-300/80">
+                    Required once so all devices can save and load your syllabus & video records
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSqlBox(!showSqlBox)}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors"
+                >
+                  {showSqlBox ? 'Hide SQL' : 'View / Copy SQL'}
+                </button>
+              </div>
+
+              {showSqlBox && (
+                <div className="space-y-2 pt-2 border-t border-indigo-200/50 dark:border-indigo-800/50">
+                  <div className="flex items-center justify-between">
+                    <a
+                      href="https://supabase.com/dashboard/project/lxfcsditgzoudnjbxett/sql/new"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
+                    >
+                      Open Supabase SQL Editor <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopySql}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      {copiedSql ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                      {copiedSql ? 'Copied!' : 'Copy SQL'}
+                    </button>
+                  </div>
+                  <pre className="p-2.5 rounded-lg bg-slate-900 text-slate-200 font-mono text-[10px] overflow-x-auto max-h-36">
+                    {SETUP_SQL_SCRIPT}
+                  </pre>
+                </div>
+              )}
             </div>
 
             <div>
@@ -435,7 +574,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-sm"
               >
                 <Save className="w-3.5 h-3.5" />
-                Connect Supabase
+                Save Supabase Credentials
               </button>
             </div>
           </div>

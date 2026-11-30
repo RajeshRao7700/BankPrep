@@ -8,8 +8,18 @@ import {
   setActiveUserId,
   findRegisteredAccount,
   saveRegisteredAccount,
-  hashPassword
+  hashPassword,
+  getInitialUserTopics,
+  populateLocalFromCloud,
+  gatherUserCloudData
 } from '../lib/storage';
+import { 
+  fetchUserDataFromCloud, 
+  saveUserToCloud, 
+  verifyCloudLogin, 
+  UserCloudRecord,
+  checkSupabaseHealth
+} from '../lib/supabaseSync';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -20,6 +30,7 @@ interface AuthContextType {
   signup: (identifier: string, pass: string, fullName: string) => Promise<{ error?: string }>;
   logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => void;
+  syncWithCloud: () => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -47,14 +58,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Load user profile for active user ID
+    // Load user profile for active user ID immediately
     const profile = getUserProfile();
     setUser(profile);
     setIsLoading(false);
 
-    // If Supabase is connected, maintain session in background
+    // If Supabase is connected, fetch background cloud updates to sync cross-device progress
     if (isSupabaseConfigured()) {
       setIsDemoMode(false);
+      
+      if (currentId && !currentId.endsWith('_default')) {
+        fetchUserDataFromCloud(currentId).then(cloudRecord => {
+          if (cloudRecord) {
+            populateLocalFromCloud(cloudRecord);
+            const fresh = getUserProfile();
+            setUser({ ...fresh });
+          }
+        }).catch(() => {});
+      }
+
       supabase.auth.getSession().then(({ data: { session } }) => {
         if (session?.user && (!profile.email || !profile.email.includes('@'))) {
           profile.email = session.user.email || profile.email;
@@ -78,27 +100,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {};
     }
 
-    // 1. Check local registered accounts
-    const account = findRegisteredAccount(trimmedId);
-    if (account) {
-      const inputHash = await hashPassword(pass);
-      if (account.passwordHash === inputHash) {
+    const inputHash = await hashPassword(pass);
+
+    // 1. Check local registered accounts first (instant login if previously logged in on this browser)
+    const localAccount = findRegisteredAccount(trimmedId);
+    if (localAccount) {
+      if (localAccount.passwordHash === inputHash) {
         // Switch to this user's isolated data store
-        setActiveUserId(account.id);
+        setActiveUserId(localAccount.id);
         const profile = getUserProfile();
-        profile.fullName = account.fullName || profile.fullName;
-        if (account.email) profile.email = account.email;
-        if (account.phone) profile.phone = account.phone;
+        profile.fullName = localAccount.fullName || profile.fullName;
+        if (localAccount.email) profile.email = localAccount.email;
+        if (localAccount.phone) profile.phone = localAccount.phone;
         saveUserProfile(profile);
         setUser(profile);
+
+        // Fetch newest data from Supabase in background
+        if (isSupabaseConfigured()) {
+          fetchUserDataFromCloud(localAccount.id).then(cloudRecord => {
+            if (cloudRecord) {
+              populateLocalFromCloud(cloudRecord);
+              const fresh = getUserProfile();
+              setUser({ ...fresh });
+            }
+          }).catch(() => {});
+        }
+
         return {};
       } else {
         return { error: 'Incorrect password. Please verify and try again.' };
       }
     }
 
-    // 2. If Supabase is configured, attempt remote login
+    // 2. Multi-Device Cloud Verification: Look up user in Supabase cloud database
     if (isSupabaseConfigured()) {
+      const cloudRes = await verifyCloudLogin(trimmedId, inputHash);
+      if (cloudRes.success && cloudRes.record) {
+        const cloudRecord = cloudRes.record;
+        // Populate this browser's local store with all cloud data (topics, videos with dates, notes, etc.)
+        populateLocalFromCloud(cloudRecord);
+        setActiveUserId(cloudRecord.user_id);
+
+        const profile = getUserProfile();
+        setUser(profile);
+        return {};
+      } else if (cloudRes.error && cloudRes.error.includes('Incorrect password')) {
+        return { error: 'Incorrect password. Please verify and try again.' };
+      }
+
+      // 3. Optional Supabase Auth fallback
       const authEmail = getAuthEmail(trimmedId);
       const { error: sbError, data } = await supabase.auth.signInWithPassword({
         email: authEmail,
@@ -106,7 +156,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (!sbError && data?.user) {
-        // Successful remote login -> switch context and cache account locally
         const userId = data.user.id;
         setActiveUserId(userId);
 
@@ -115,7 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           identifier: trimmedId,
           email: trimmedId.includes('@') ? trimmedId : undefined,
           phone: !trimmedId.includes('@') ? trimmedId : undefined,
-          passwordHash: await hashPassword(pass),
+          passwordHash: inputHash,
           fullName: data.user.user_metadata?.full_name || trimmedId.split('@')[0],
           createdAt: new Date().toISOString()
         };
@@ -145,7 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!trimmedName) return { error: 'Please enter your full name.' };
     if (!pass || pass.length < 6) return { error: 'Password must be at least 6 characters long.' };
 
-    // Check if account already exists
+    // Check if account already exists locally
     const existing = findRegisteredAccount(trimmedId);
     if (existing) {
       return { error: 'An account with this email or phone number already exists. Please log in directly.' };
@@ -166,7 +215,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const pwdHash = await hashPassword(pass);
 
-    // Save registered account locally (guarantees instant zero-OTP login)
+    // Save registered account locally
     const newAccount: RegisteredAccount = {
       id: userId,
       identifier: trimmedId,
@@ -198,8 +247,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveUserProfile(freshProfile);
     setUser(freshProfile);
 
-    // If Supabase is configured, create account in Supabase background without blocking the student
+    // Save user to Supabase Cloud Database so other devices immediately recognize this user
     if (isSupabaseConfigured()) {
+      const initialCloudRecord: UserCloudRecord = {
+        user_id: userId,
+        identifier: trimmedId,
+        password_hash: pwdHash,
+        full_name: trimmedName,
+        profile: freshProfile,
+        user_topics: getInitialUserTopics(),
+        custom_topics: [],
+        courses: {},
+        video_classes: {},
+        practice_records: [],
+        revision_records: [],
+        study_tasks: [],
+        notes: [],
+        mock_tests: [],
+        daily_goals: {}
+      };
+
+      saveUserToCloud(initialCloudRecord).catch(err => {
+        console.warn('Initial cloud record save notice:', err);
+      });
+
+      // Background Supabase auth creation
       const authEmail = getAuthEmail(trimmedId);
       supabase.auth.signUp({
         email: authEmail,
@@ -228,6 +300,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(updated);
   };
 
+  const syncWithCloud = async (): Promise<{ success: boolean; error?: string }> => {
+    const currentId = getActiveUserId();
+    if (!currentId || currentId.endsWith('_default') || currentId.endsWith('_logged_out')) {
+      return { success: false, error: 'No active student account logged in.' };
+    }
+
+    try {
+      const cloudData = gatherUserCloudData(currentId);
+      const saved = await saveUserToCloud(cloudData);
+      if (!saved) {
+        return { success: false, error: 'Could not sync to Supabase. Please ensure the database table is created.' };
+      }
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Sync failed.' };
+    }
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -237,7 +327,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       login,
       signup,
       logout,
-      updateProfile
+      updateProfile,
+      syncWithCloud
     }}>
       {children}
     </AuthContext.Provider>

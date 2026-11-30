@@ -12,6 +12,7 @@ import {
   Mail
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { SupabaseStatusBadge } from '../../components/common/SupabaseStatusBadge';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -65,11 +66,12 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Instant Access Badge */}
-        <div className="flex items-center justify-center">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Instant Password Login (Zero OTP / Verification Wait)
+            Instant Password Login (Zero OTP)
           </span>
+          <SupabaseStatusBadge />
         </div>
 
         {error && (

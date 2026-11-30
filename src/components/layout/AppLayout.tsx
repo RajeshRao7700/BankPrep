@@ -20,6 +20,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { SupabaseStatusBadge } from '../common/SupabaseStatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { getTodayGoal } from '../../lib/storage';
 
@@ -192,6 +193,9 @@ export const AppLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Supabase Cloud Sync Badge */}
+            <SupabaseStatusBadge />
+
             {/* Quick Streak Pill */}
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 text-xs font-semibold">
               <Flame className="w-4 h-4 text-amber-500 animate-pulse" />

@@ -16,11 +16,12 @@ import {
   RegisteredAccount
 } from './types';
 import { PREDEFINED_SYLLABUS } from './defaultData';
+import { debouncedCloudSync, UserCloudRecord, saveUserToCloud } from './supabaseSync';
 
-const CURRENT_USER_KEY = 'bankprep_active_user_id';
-const REGISTERED_USERS_KEY = 'bankprep_registered_users';
+export const CURRENT_USER_KEY = 'bankprep_active_user_id';
+export const REGISTERED_USERS_KEY = 'bankprep_registered_users';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   PROFILE: 'bankprep_profile',
   USER_TOPICS: 'bankprep_user_topics',
   CUSTOM_TOPICS: 'bankprep_custom_topics',
@@ -77,6 +78,9 @@ export function saveRegisteredAccount(acc: RegisteredAccount): void {
     );
     filtered.push(acc);
     localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(filtered));
+    if (acc.id && !acc.id.endsWith('_logged_out') && !acc.id.endsWith('_default')) {
+      debouncedCloudSync(acc.id, () => gatherUserCloudData(acc.id));
+    }
   } catch (e) {
     console.error('Failed to save registered account', e);
   }
@@ -131,9 +135,116 @@ function setLocal<T>(key: string, value: T): void {
   try {
     const scopedKey = getUserScopedKey(key);
     localStorage.setItem(scopedKey, JSON.stringify(value));
+
+    // Automatically trigger cloud sync for active user mutations
+    if (scopedKey.includes('_usr_') && !scopedKey.endsWith('_usr_logged_out') && !scopedKey.endsWith('_usr_default')) {
+      triggerCloudSync();
+    }
   } catch (e) {
     console.error('Failed to save to localStorage', e);
   }
+}
+
+export function gatherUserCloudData(userId: string): UserCloudRecord {
+  const parseOr = <T>(k: string, fallback: T): T => {
+    try {
+      const v = localStorage.getItem(`${k}_${userId}`);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  };
+
+  const account = getRegisteredAccounts().find(a => a.id === userId);
+  const identifier = account?.identifier || account?.email || account?.phone || userId;
+  const fullName = account?.fullName || 'Aspirant';
+  const pwdHash = account?.passwordHash || '';
+
+  return {
+    user_id: userId,
+    identifier,
+    password_hash: pwdHash,
+    full_name: fullName,
+    profile: parseOr<UserProfile>(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE),
+    user_topics: parseOr<Record<string, UserTopicState>>(STORAGE_KEYS.USER_TOPICS, {}),
+    custom_topics: parseOr<SyllabusTopic[]>(STORAGE_KEYS.CUSTOM_TOPICS, []),
+    courses: parseOr<Record<string, TopicCourseConfig>>(STORAGE_KEYS.COURSES, {}),
+    video_classes: parseOr<Record<string, VideoClassItem[]>>(STORAGE_KEYS.VIDEO_CLASSES, {}),
+    practice_records: parseOr<PracticeRecord[]>(STORAGE_KEYS.PRACTICE, []),
+    revision_records: parseOr<RevisionRecord[]>(STORAGE_KEYS.REVISIONS, []),
+    study_tasks: parseOr<StudyTask[]>(STORAGE_KEYS.TASKS, []),
+    notes: parseOr<NoteItem[]>(STORAGE_KEYS.NOTES, []),
+    mock_tests: parseOr<MockTestRecord[]>(STORAGE_KEYS.MOCK_TESTS, []),
+    daily_goals: parseOr<Record<string, DailyGoal>>(STORAGE_KEYS.DAILY_GOALS, {})
+  };
+}
+
+export function populateLocalFromCloud(cloudRecord: UserCloudRecord): void {
+  const userId = cloudRecord.user_id;
+  if (!userId) return;
+
+  try {
+    if (cloudRecord.profile) {
+      localStorage.setItem(`${STORAGE_KEYS.PROFILE}_${userId}`, JSON.stringify(cloudRecord.profile));
+    }
+    if (cloudRecord.user_topics) {
+      localStorage.setItem(`${STORAGE_KEYS.USER_TOPICS}_${userId}`, JSON.stringify(cloudRecord.user_topics));
+    }
+    if (cloudRecord.custom_topics) {
+      localStorage.setItem(`${STORAGE_KEYS.CUSTOM_TOPICS}_${userId}`, JSON.stringify(cloudRecord.custom_topics));
+    }
+    if (cloudRecord.courses) {
+      localStorage.setItem(`${STORAGE_KEYS.COURSES}_${userId}`, JSON.stringify(cloudRecord.courses));
+    }
+    if (cloudRecord.video_classes) {
+      localStorage.setItem(`${STORAGE_KEYS.VIDEO_CLASSES}_${userId}`, JSON.stringify(cloudRecord.video_classes));
+    }
+    if (cloudRecord.practice_records) {
+      localStorage.setItem(`${STORAGE_KEYS.PRACTICE}_${userId}`, JSON.stringify(cloudRecord.practice_records));
+    }
+    if (cloudRecord.revision_records) {
+      localStorage.setItem(`${STORAGE_KEYS.REVISIONS}_${userId}`, JSON.stringify(cloudRecord.revision_records));
+    }
+    if (cloudRecord.study_tasks) {
+      localStorage.setItem(`${STORAGE_KEYS.TASKS}_${userId}`, JSON.stringify(cloudRecord.study_tasks));
+    }
+    if (cloudRecord.notes) {
+      localStorage.setItem(`${STORAGE_KEYS.NOTES}_${userId}`, JSON.stringify(cloudRecord.notes));
+    }
+    if (cloudRecord.mock_tests) {
+      localStorage.setItem(`${STORAGE_KEYS.MOCK_TESTS}_${userId}`, JSON.stringify(cloudRecord.mock_tests));
+    }
+    if (cloudRecord.daily_goals) {
+      localStorage.setItem(`${STORAGE_KEYS.DAILY_GOALS}_${userId}`, JSON.stringify(cloudRecord.daily_goals));
+    }
+
+    // Cache registered account locally so offline logins work seamlessly
+    const regAccount: RegisteredAccount = {
+      id: userId,
+      identifier: cloudRecord.identifier,
+      email: cloudRecord.identifier?.includes('@') ? cloudRecord.identifier : undefined,
+      phone: !cloudRecord.identifier?.includes('@') ? cloudRecord.identifier : undefined,
+      fullName: cloudRecord.full_name || cloudRecord.profile?.fullName || 'Aspirant',
+      passwordHash: cloudRecord.password_hash || '',
+      createdAt: cloudRecord.created_at || new Date().toISOString()
+    };
+    saveRegisteredAccount(regAccount);
+
+    // Notify UI components
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bankprep_data_updated'));
+    }
+  } catch (e) {
+    console.error('Failed to populate local storage from cloud data:', e);
+  }
+}
+
+export function triggerCloudSync(): void {
+  const userId = getActiveUserId();
+  if (!userId || userId === 'usr_logged_out' || userId === 'usr_default') {
+    return;
+  }
+  debouncedCloudSync(userId, () => gatherUserCloudData(userId));
 }
 
 // Default profile
