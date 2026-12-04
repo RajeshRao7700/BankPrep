@@ -369,12 +369,23 @@ export function deleteCustomTopic(topicId: string): boolean {
 // Initialize topics state
 export function getInitialUserTopics(): Record<string, UserTopicState> {
   const saved = getLocal<Record<string, UserTopicState>>(STORAGE_KEYS.USER_TOPICS, {});
-  let hasNew = false;
+  let hasChanges = false;
   const current: Record<string, UserTopicState> = { ...saved };
 
-  getAllSyllabusTopics().forEach(topic => {
+  const allTopics = getAllSyllabusTopics();
+  const validIds = new Set(allTopics.map(t => t.id));
+
+  // Remove obsolete predefined topic entries so totals stay accurate
+  Object.keys(current).forEach(id => {
+    if (!validIds.has(id)) {
+      delete current[id];
+      hasChanges = true;
+    }
+  });
+
+  allTopics.forEach(topic => {
     if (!current[topic.id]) {
-      hasNew = true;
+      hasChanges = true;
       current[topic.id] = {
         topicId: topic.id,
         status: 'Not Started',
@@ -386,7 +397,7 @@ export function getInitialUserTopics(): Record<string, UserTopicState> {
     }
   });
 
-  if (hasNew) {
+  if (hasChanges) {
     setLocal(STORAGE_KEYS.USER_TOPICS, current);
   }
   return current;
@@ -414,13 +425,95 @@ export function saveUserTopicState(topicId: string, updates: Partial<UserTopicSt
   return updated;
 }
 
+function buildNumberedVideoClasses(
+  topicId: string,
+  totalClasses: number,
+  existingClasses: VideoClassItem[]
+): VideoClassItem[] {
+  const existingMap = new Map<number, VideoClassItem>();
+  existingClasses.forEach(c => existingMap.set(c.classNumber, c));
+
+  const newClasses: VideoClassItem[] = [];
+  for (let i = 1; i <= totalClasses; i++) {
+    if (existingMap.has(i)) {
+      newClasses.push(existingMap.get(i)!);
+    } else {
+      newClasses.push({
+        id: `vc-${topicId}-${i}-${Date.now()}`,
+        topicId,
+        classNumber: i,
+        title: `Class ${i}`,
+        isCompleted: false
+      });
+    }
+  }
+  return newClasses;
+}
+
+function ensureDefaultCoursesInitialized(): {
+  courses: Record<string, TopicCourseConfig>;
+  videoClasses: Record<string, VideoClassItem[]>;
+} {
+  const courses = { ...getLocal<Record<string, TopicCourseConfig>>(STORAGE_KEYS.COURSES, {}) };
+  const videoClasses = { ...getLocal<Record<string, VideoClassItem[]>>(STORAGE_KEYS.VIDEO_CLASSES, {}) };
+
+  const allTopics = getAllSyllabusTopics();
+  const validIds = new Set(allTopics.map(t => t.id));
+  let coursesChanged = false;
+  let videosChanged = false;
+
+  // Clean up obsolete predefined topics
+  Object.keys(courses).forEach(id => {
+    if (!validIds.has(id)) {
+      delete courses[id];
+      coursesChanged = true;
+    }
+  });
+  Object.keys(videoClasses).forEach(id => {
+    if (!validIds.has(id)) {
+      delete videoClasses[id];
+      videosChanged = true;
+    }
+  });
+
+  const now = new Date().toISOString();
+  PREDEFINED_SYLLABUS.forEach(topic => {
+    if (topic.defaultTotalClasses && topic.defaultTotalClasses > 0 && !courses[topic.id]) {
+      coursesChanged = true;
+      videosChanged = true;
+      courses[topic.id] = {
+        topicId: topic.id,
+        totalClasses: topic.defaultTotalClasses,
+        courseName: '',
+        externalCourseUrl: '',
+        notes: '',
+        updatedAt: now
+      };
+      videoClasses[topic.id] = buildNumberedVideoClasses(
+        topic.id,
+        topic.defaultTotalClasses,
+        videoClasses[topic.id] || []
+      );
+    }
+  });
+
+  if (coursesChanged) {
+    setLocal(STORAGE_KEYS.COURSES, courses);
+  }
+  if (videosChanged) {
+    setLocal(STORAGE_KEYS.VIDEO_CLASSES, videoClasses);
+  }
+
+  return { courses, videoClasses };
+}
+
 // Courses and Video Classes Setup
 export function getAllCourses(): Record<string, TopicCourseConfig> {
-  return getLocal<Record<string, TopicCourseConfig>>(STORAGE_KEYS.COURSES, {});
+  return ensureDefaultCoursesInitialized().courses;
 }
 
 export function getAllVideoClasses(): Record<string, VideoClassItem[]> {
-  return getLocal<Record<string, VideoClassItem[]>>(STORAGE_KEYS.VIDEO_CLASSES, {});
+  return ensureDefaultCoursesInitialized().videoClasses;
 }
 
 /**
@@ -449,24 +542,11 @@ export function saveTopicCourseConfig(
   setLocal(STORAGE_KEYS.COURSES, allCourses);
 
   // Preserve existing classes, create new ones if needed
-  const existingClasses = allVideoClasses[topicId] || [];
-  const existingMap = new Map<number, VideoClassItem>();
-  existingClasses.forEach(c => existingMap.set(c.classNumber, c));
-
-  const newClasses: VideoClassItem[] = [];
-  for (let i = 1; i <= config.totalClasses; i++) {
-    if (existingMap.has(i)) {
-      newClasses.push(existingMap.get(i)!);
-    } else {
-      newClasses.push({
-        id: `vc-${topicId}-${i}-${Date.now()}`,
-        topicId,
-        classNumber: i,
-        title: `Class ${i}`,
-        isCompleted: false
-      });
-    }
-  }
+  const newClasses = buildNumberedVideoClasses(
+    topicId,
+    config.totalClasses,
+    allVideoClasses[topicId] || []
+  );
 
   allVideoClasses[topicId] = newClasses;
   setLocal(STORAGE_KEYS.VIDEO_CLASSES, allVideoClasses);

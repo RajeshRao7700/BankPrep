@@ -10,6 +10,8 @@ import {
   saveRegisteredAccount,
   hashPassword,
   getInitialUserTopics,
+  getAllCourses,
+  getAllVideoClasses,
   populateLocalFromCloud,
   gatherUserCloudData
 } from '../lib/storage';
@@ -257,8 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profile: freshProfile,
         user_topics: getInitialUserTopics(),
         custom_topics: [],
-        courses: {},
-        video_classes: {},
+        courses: getAllCourses(),
+        video_classes: getAllVideoClasses(),
         practice_records: [],
         revision_records: [],
         study_tasks: [],

@@ -20,6 +20,7 @@ export interface SyllabusTopic {
   name: string;
   orderIndex: number;
   defaultTargetQuestions: number;
+  defaultTotalClasses?: number;
   isCustom?: boolean;
 }
 
