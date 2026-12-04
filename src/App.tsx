@@ -5,13 +5,13 @@ import { AppLayout } from './components/layout/AppLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { SyllabusPage } from './pages/SyllabusPage';
 import { TopicDetailPage } from './pages/TopicDetailPage';
-import { VideoTrackerPage } from './pages/VideoTrackerPage';
+// import { VideoTrackerPage } from './pages/VideoTrackerPage';
 import { BulkSetupPage } from './pages/BulkSetupPage';
 import { StudyPlannerPage } from './pages/StudyPlannerPage';
-import { PracticeTrackerPage } from './pages/PracticeTrackerPage';
+// import { PracticeTrackerPage } from './pages/PracticeTrackerPage';
 import { RevisionCenterPage } from './pages/RevisionCenterPage';
-import { MockTestsPage } from './pages/MockTestsPage';
-import { NotesFormulaPage } from './pages/NotesFormulaPage';
+// import { MockTestsPage } from './pages/MockTestsPage';
+// import { NotesFormulaPage } from './pages/NotesFormulaPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DailyGoalsPage } from './pages/DailyGoalsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -57,13 +57,13 @@ export const App: React.FC = () => {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/syllabus" element={<SyllabusPage />} />
             <Route path="/syllabus/:topicId" element={<TopicDetailPage />} />
-            <Route path="/videos" element={<VideoTrackerPage />} />
+            {/* <Route path="/videos" element={<VideoTrackerPage />} /> */}
             <Route path="/bulk-setup" element={<BulkSetupPage />} />
             <Route path="/planner" element={<StudyPlannerPage />} />
-            <Route path="/practice" element={<PracticeTrackerPage />} />
+            {/* <Route path="/practice" element={<PracticeTrackerPage />} /> */}
             <Route path="/revisions" element={<RevisionCenterPage />} />
-            <Route path="/mock-tests" element={<MockTestsPage />} />
-            <Route path="/notes" element={<NotesFormulaPage />} />
+            {/* <Route path="/mock-tests" element={<MockTestsPage />} /> */}
+            {/* <Route path="/notes" element={<NotesFormulaPage />} /> */}
             <Route path="/analytics" element={<AnalyticsPage />} />
             <Route path="/daily-goals" element={<DailyGoalsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

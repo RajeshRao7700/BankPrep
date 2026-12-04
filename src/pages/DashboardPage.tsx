@@ -130,6 +130,7 @@ export const DashboardPage: React.FC = () => {
   // Smart Study Recommendations (Rule-Based, Non-Fake)
   const recommendations: Array<{ title: string; desc: string; link: string; type: string }> = [];
 
+  /*
   // Recommendation 1: Pending video classes in active topics
   const learningTopic = allTopics.find(t => topicsState[t.id]?.status === 'Learning');
   if (learningTopic) {
@@ -143,6 +144,7 @@ export const DashboardPage: React.FC = () => {
       });
     }
   }
+  */
 
   // Recommendation 2: Low accuracy practice drill
   const lowAccPractice = practiceRecords.find(p => p.attemptedQuestions > 10 && (p.correctAnswers / p.attemptedQuestions) < 0.7);
@@ -211,12 +213,12 @@ export const DashboardPage: React.FC = () => {
           >
             Course Setup
           </Link>
-          <Link
+          {/* <Link
             to="/practice"
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-brand-500/20 transition-all"
           >
             Log Practice
-          </Link>
+          </Link> */}
         </div>
       </div>
 

@@ -331,9 +331,9 @@ export const TopicDetailPage: React.FC = () => {
             <span className="text-slate-500 text-[11px]">
               {classes.length - completedVideos} classes remaining
             </span>
-            <Link to="/videos" className="font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+            {/* <Link to="/videos" className="font-semibold text-brand-600 dark:text-brand-400 hover:underline">
               Open Video Hub →
-            </Link>
+            </Link> */}
           </div>
         </div>
 
@@ -392,9 +392,9 @@ export const TopicDetailPage: React.FC = () => {
 
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
             <span className="text-slate-500 text-[11px]">{topicPractices.length} logged sessions</span>
-            <Link to="/practice" className="font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+            {/* <Link to="/practice" className="font-semibold text-brand-600 dark:text-brand-400 hover:underline">
               Practice Hub →
-            </Link>
+            </Link> */}
           </div>
         </div>
 
