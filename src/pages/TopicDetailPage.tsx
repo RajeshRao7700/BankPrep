@@ -295,9 +295,9 @@ export const TopicDetailPage: React.FC = () => {
               {classes.length === 0 ? (
                 <div className="text-center py-6 text-xs text-slate-400">
                   <p>No video classes setup for this topic.</p>
-                  <Link to="/bulk-setup" className="font-semibold text-brand-600 mt-1 inline-block">
+                  {/* <Link to="/bulk-setup" className="font-semibold text-brand-600 mt-1 inline-block">
                     Add classes in Bulk Course Setup →
-                  </Link>
+                  </Link> */}
                 </div>
               ) : (
                 classes.map(item => (

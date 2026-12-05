@@ -6,7 +6,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { SyllabusPage } from './pages/SyllabusPage';
 import { TopicDetailPage } from './pages/TopicDetailPage';
 // import { VideoTrackerPage } from './pages/VideoTrackerPage';
-import { BulkSetupPage } from './pages/BulkSetupPage';
+// import { BulkSetupPage } from './pages/BulkSetupPage';
 import { StudyPlannerPage } from './pages/StudyPlannerPage';
 // import { PracticeTrackerPage } from './pages/PracticeTrackerPage';
 import { RevisionCenterPage } from './pages/RevisionCenterPage';
@@ -14,6 +14,7 @@ import { RevisionCenterPage } from './pages/RevisionCenterPage';
 // import { NotesFormulaPage } from './pages/NotesFormulaPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DailyGoalsPage } from './pages/DailyGoalsPage';
+import { DailyRoutinePage } from './pages/DailyRoutinePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -55,10 +56,11 @@ export const App: React.FC = () => {
             }
           >
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/routine" element={<DailyRoutinePage />} />
             <Route path="/syllabus" element={<SyllabusPage />} />
             <Route path="/syllabus/:topicId" element={<TopicDetailPage />} />
             {/* <Route path="/videos" element={<VideoTrackerPage />} /> */}
-            <Route path="/bulk-setup" element={<BulkSetupPage />} />
+            {/* <Route path="/bulk-setup" element={<BulkSetupPage />} /> */}
             <Route path="/planner" element={<StudyPlannerPage />} />
             {/* <Route path="/practice" element={<PracticeTrackerPage />} /> */}
             <Route path="/revisions" element={<RevisionCenterPage />} />

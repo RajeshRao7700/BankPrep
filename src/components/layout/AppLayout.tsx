@@ -17,18 +17,25 @@ import {
   X,
   ChevronRight,
   GraduationCap,
-  LogOut
+  LogOut,
+  ListChecks
 } from 'lucide-react';
 import { ThemeToggle } from '../common/ThemeToggle';
 import { SupabaseStatusBadge } from '../common/SupabaseStatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { getTodayGoal } from '../../lib/storage';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: Array<{
+  label: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string;
+}> = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard },
+  { label: 'Daily Routine', path: '/routine', icon: ListChecks },
   { label: 'My Syllabus', path: '/syllabus', icon: BookOpen },
   // { label: 'Video Lectures', path: '/videos', icon: Video },
-  { label: 'Bulk Course Setup', path: '/bulk-setup', icon: Settings2, badge: 'Crucial' },
+  // { label: 'Bulk Course Setup', path: '/bulk-setup', icon: Settings2, badge: 'Crucial' },
   { label: 'Study Planner', path: '/planner', icon: Calendar },
   // { label: 'Practice Tracker', path: '/practice', icon: Target },
   { label: 'Revision Center', path: '/revisions', icon: Repeat },

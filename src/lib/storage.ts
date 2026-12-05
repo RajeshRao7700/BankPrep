@@ -13,10 +13,20 @@ import {
   TopicStatus,
   SyllabusTopic,
   SubjectCode,
-  RegisteredAccount
+  RegisteredAccount,
+  DailyRoutineTask,
+  DailyRoutineStore,
+  DailyRoutineCompletion
 } from './types';
 import { PREDEFINED_SYLLABUS } from './defaultData';
 import { debouncedCloudSync, UserCloudRecord, saveUserToCloud } from './supabaseSync';
+import {
+  addDays,
+  buildStarterRoutineTasks,
+  getLocalTodayYmd,
+  scheduleForDate,
+  toMinutes
+} from './routineSchedule';
 
 export const CURRENT_USER_KEY = 'bankprep_active_user_id';
 export const REGISTERED_USERS_KEY = 'bankprep_registered_users';
@@ -33,6 +43,7 @@ export const STORAGE_KEYS = {
   NOTES: 'bankprep_notes',
   MOCK_TESTS: 'bankprep_mock_tests',
   DAILY_GOALS: 'bankprep_daily_goals',
+  DAILY_ROUTINE: 'bankprep_daily_routine',
   SETTINGS: 'bankprep_settings',
 };
 
@@ -160,6 +171,12 @@ export function gatherUserCloudData(userId: string): UserCloudRecord {
   const fullName = account?.fullName || 'Aspirant';
   const pwdHash = account?.passwordHash || '';
 
+  const dailyGoals = parseOr<Record<string, any>>(STORAGE_KEYS.DAILY_GOALS, {});
+  const dailyRoutine = parseOr<DailyRoutineStore | null>(STORAGE_KEYS.DAILY_ROUTINE, null);
+  if (dailyRoutine) {
+    dailyGoals.__routine_v1 = dailyRoutine;
+  }
+
   return {
     user_id: userId,
     identifier,
@@ -175,7 +192,7 @@ export function gatherUserCloudData(userId: string): UserCloudRecord {
     study_tasks: parseOr<StudyTask[]>(STORAGE_KEYS.TASKS, []),
     notes: parseOr<NoteItem[]>(STORAGE_KEYS.NOTES, []),
     mock_tests: parseOr<MockTestRecord[]>(STORAGE_KEYS.MOCK_TESTS, []),
-    daily_goals: parseOr<Record<string, DailyGoal>>(STORAGE_KEYS.DAILY_GOALS, {})
+    daily_goals: dailyGoals
   };
 }
 
@@ -215,7 +232,12 @@ export function populateLocalFromCloud(cloudRecord: UserCloudRecord): void {
       localStorage.setItem(`${STORAGE_KEYS.MOCK_TESTS}_${userId}`, JSON.stringify(cloudRecord.mock_tests));
     }
     if (cloudRecord.daily_goals) {
-      localStorage.setItem(`${STORAGE_KEYS.DAILY_GOALS}_${userId}`, JSON.stringify(cloudRecord.daily_goals));
+      const goalsCopy: Record<string, any> = { ...cloudRecord.daily_goals };
+      if (goalsCopy.__routine_v1) {
+        localStorage.setItem(`${STORAGE_KEYS.DAILY_ROUTINE}_${userId}`, JSON.stringify(goalsCopy.__routine_v1));
+        delete goalsCopy.__routine_v1;
+      }
+      localStorage.setItem(`${STORAGE_KEYS.DAILY_GOALS}_${userId}`, JSON.stringify(goalsCopy));
     }
 
     // Cache registered account locally so offline logins work seamlessly
@@ -770,10 +792,73 @@ export function addStudyTask(task: Omit<StudyTask, 'id' | 'createdAt'>): StudyTa
   return newTask;
 }
 
+export function getStudyTaskElapsedSeconds(task: StudyTask, nowMs = Date.now()): number {
+  const base = task.elapsedSeconds || 0;
+  if (!task.timerStartedAt) return base;
+  const startedMs = new Date(task.timerStartedAt).getTime();
+  if (isNaN(startedMs)) return base;
+  return base + Math.max(0, Math.floor((nowMs - startedMs) / 1000));
+}
+
+export function startStudyTaskTimer(id: string): StudyTask | null {
+  const tasks = getStudyTasks();
+  const t = tasks.find(x => x.id === id);
+  if (!t) return null;
+
+  if (!t.timerStartedAt) {
+    t.timerStartedAt = new Date().toISOString();
+    t.isCompleted = false;
+    t.completedAt = undefined;
+    setLocal(STORAGE_KEYS.TASKS, tasks);
+  }
+  return t;
+}
+
+export function pauseStudyTaskTimer(id: string): StudyTask | null {
+  const tasks = getStudyTasks();
+  const t = tasks.find(x => x.id === id);
+  if (!t) return null;
+
+  if (t.timerStartedAt) {
+    t.elapsedSeconds = getStudyTaskElapsedSeconds(t);
+    t.timerStartedAt = undefined;
+    t.targetDurationMinutes = Math.round(t.elapsedSeconds / 60);
+    setLocal(STORAGE_KEYS.TASKS, tasks);
+  }
+  return t;
+}
+
+export function stopAndFinishStudyTask(id: string): StudyTask | null {
+  const tasks = getStudyTasks();
+  const t = tasks.find(x => x.id === id);
+  if (!t) return null;
+
+  const previousElapsed = t.elapsedSeconds || 0;
+  const totalElapsed = getStudyTaskElapsedSeconds(t);
+  const deltaSeconds = Math.max(0, totalElapsed - previousElapsed);
+
+  t.elapsedSeconds = totalElapsed;
+  t.timerStartedAt = undefined;
+  t.targetDurationMinutes = Math.round(totalElapsed / 60);
+  t.isCompleted = true;
+  t.completedAt = new Date().toISOString();
+  setLocal(STORAGE_KEYS.TASKS, tasks);
+
+  if (deltaSeconds > 0) {
+    incrementTodayGoal('completedHours', deltaSeconds / 3600);
+  }
+  return t;
+}
+
 export function toggleStudyTask(id: string): void {
   const tasks = getStudyTasks();
   const t = tasks.find(x => x.id === id);
   if (t) {
+    if (!t.isCompleted && t.timerStartedAt) {
+      t.elapsedSeconds = getStudyTaskElapsedSeconds(t);
+      t.timerStartedAt = undefined;
+      t.targetDurationMinutes = Math.round(t.elapsedSeconds / 60);
+    }
     t.isCompleted = !t.isCompleted;
     t.completedAt = t.isCompleted ? new Date().toISOString() : undefined;
     setLocal(STORAGE_KEYS.TASKS, tasks);
@@ -867,6 +952,237 @@ export function getTodayGoal(dateStr?: string): DailyGoal {
   }
 
   return all[today];
+}
+
+// ============================================================================
+// Daily Routine (Date-wise recurring & single-day checklist with % tracking)
+// ============================================================================
+
+export function getDailyRoutineStore(): DailyRoutineStore {
+  const saved = getLocal<DailyRoutineStore | null>(STORAGE_KEYS.DAILY_ROUTINE, null);
+  if (saved && saved.initialized) {
+    return {
+      initialized: true,
+      tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
+      completions: Array.isArray(saved.completions) ? saved.completions : [],
+      skips: Array.isArray(saved.skips) ? saved.skips : []
+    };
+  }
+
+  const today = getLocalTodayYmd();
+  const starterStart = addDays(today, -30);
+  const initialStore: DailyRoutineStore = {
+    initialized: true,
+    tasks: buildStarterRoutineTasks(starterStart),
+    completions: [],
+    skips: []
+  };
+  setLocal(STORAGE_KEYS.DAILY_ROUTINE, initialStore);
+  return initialStore;
+}
+
+function saveDailyRoutineStore(store: DailyRoutineStore): DailyRoutineStore {
+  setLocal(STORAGE_KEYS.DAILY_ROUTINE, store);
+  return store;
+}
+
+export function getRoutineSummaryForDate(date: string): {
+  tasks: DailyRoutineTask[];
+  completions: DailyRoutineCompletion[];
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  totalMinutes: number;
+  completedMinutes: number;
+} {
+  const store = getDailyRoutineStore();
+  const tasks = scheduleForDate(store.tasks, date, store.skips);
+  const dayCompletions = store.completions.filter(c => c.date === date);
+  const completedTaskIds = new Set(dayCompletions.map(c => c.taskId));
+
+  let totalMinutes = 0;
+  let completedMinutes = 0;
+  let completedCount = 0;
+
+  tasks.forEach(task => {
+    const dur = Math.max(0, toMinutes(task.endTime) - toMinutes(task.startTime));
+    totalMinutes += dur;
+    if (completedTaskIds.has(task.id)) {
+      completedCount += 1;
+      completedMinutes += dur;
+    }
+  });
+
+  const totalCount = tasks.length;
+  const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  return {
+    tasks,
+    completions: dayCompletions,
+    completedCount,
+    totalCount,
+    percentage,
+    totalMinutes,
+    completedMinutes
+  };
+}
+
+export function toggleRoutineTaskCompletion(
+  taskId: string,
+  date: string
+): { isCompleted: boolean; percentage: number } {
+  const store = getDailyRoutineStore();
+  const existingIdx = store.completions.findIndex(c => c.taskId === taskId && c.date === date);
+
+  let isCompleted = false;
+  if (existingIdx !== -1) {
+    store.completions.splice(existingIdx, 1);
+  } else {
+    store.completions.push({
+      taskId,
+      date,
+      completedAt: new Date().toISOString()
+    });
+    isCompleted = true;
+  }
+
+  saveDailyRoutineStore(store);
+  const summary = getRoutineSummaryForDate(date);
+  return { isCompleted, percentage: summary.percentage };
+}
+
+export type RoutineTaskInput = Omit<DailyRoutineTask, 'id' | 'createdAt' | 'isActive' | 'endDate'> & {
+  endDate?: string | null;
+};
+
+export function addRoutineTask(input: RoutineTaskInput): DailyRoutineTask {
+  const store = getDailyRoutineStore();
+  const newTask: DailyRoutineTask = {
+    ...input,
+    id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    endDate: input.endDate ?? null,
+    isActive: true,
+    createdAt: new Date().toISOString()
+  };
+  store.tasks.push(newTask);
+  saveDailyRoutineStore(store);
+  return newTask;
+}
+
+export function saveRoutineTaskEdit(
+  taskId: string,
+  date: string,
+  patch: Omit<RoutineTaskInput, 'startDate' | 'endDate'>,
+  scope: 'one' | 'future'
+): void {
+  const store = getDailyRoutineStore();
+  const idx = store.tasks.findIndex(t => t.id === taskId);
+  if (idx === -1) return;
+
+  const existing = store.tasks[idx];
+  if (existing.recurrenceType === 'none') {
+    store.tasks[idx] = { ...existing, ...patch };
+    saveDailyRoutineStore(store);
+    return;
+  }
+
+  if (scope === 'one') {
+    if (!store.skips.some(s => s.taskId === taskId && s.date === date)) {
+      store.skips.push({ taskId, date });
+    }
+    store.tasks.push({
+      ...patch,
+      id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      recurrenceType: 'none',
+      recurrenceDays: [],
+      startDate: date,
+      endDate: null,
+      isActive: true,
+      createdAt: new Date().toISOString()
+    });
+    saveDailyRoutineStore(store);
+    return;
+  }
+
+  if (date <= existing.startDate) {
+    store.tasks[idx] = { ...existing, ...patch };
+  } else {
+    store.tasks[idx] = { ...existing, endDate: addDays(date, -1) };
+    store.tasks.push({
+      ...patch,
+      id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      startDate: date,
+      endDate: existing.endDate,
+      isActive: true,
+      createdAt: new Date().toISOString()
+    });
+  }
+  saveDailyRoutineStore(store);
+}
+
+export function deleteRoutineTaskScoped(
+  taskId: string,
+  date: string,
+  scope: 'one' | 'future'
+): void {
+  const store = getDailyRoutineStore();
+  const idx = store.tasks.findIndex(t => t.id === taskId);
+  if (idx === -1) return;
+
+  const existing = store.tasks[idx];
+  if (existing.recurrenceType === 'none' || (scope === 'future' && date <= existing.startDate)) {
+    store.tasks.splice(idx, 1);
+    store.skips = store.skips.filter(s => s.taskId !== taskId);
+    store.completions = store.completions.filter(c => c.taskId !== taskId);
+  } else if (scope === 'one') {
+    if (!store.skips.some(s => s.taskId === taskId && s.date === date)) {
+      store.skips.push({ taskId, date });
+    }
+    store.completions = store.completions.filter(c => !(c.taskId === taskId && c.date === date));
+  } else {
+    store.tasks[idx] = { ...existing, endDate: addDays(date, -1) };
+    store.completions = store.completions.filter(c => !(c.taskId === taskId && c.date >= date));
+  }
+
+  saveDailyRoutineStore(store);
+}
+
+export function duplicateRoutineTask(taskId: string, date: string): DailyRoutineTask | null {
+  const store = getDailyRoutineStore();
+  const task = store.tasks.find(t => t.id === taskId);
+  if (!task) return null;
+
+  const dur = Math.max(15, toMinutes(task.endTime) - toMinutes(task.startTime));
+  const startMins = Math.min(toMinutes(task.endTime), 23 * 60 + 44);
+  const endMins = Math.min(startMins + dur, 23 * 60 + 59);
+  const fmt = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+  return addRoutineTask({
+    title: `${task.title} (Copy)`,
+    description: task.description,
+    category: task.category,
+    color: task.color,
+    startTime: fmt(startMins),
+    endTime: fmt(endMins),
+    recurrenceType: 'none',
+    recurrenceDays: [],
+    startDate: date
+  });
+}
+
+export function resetStarterRoutine(): DailyRoutineStore {
+  const today = getLocalTodayYmd();
+  const store = getDailyRoutineStore();
+  const starterStart = addDays(today, -30);
+  const starterIds = new Set(buildStarterRoutineTasks(starterStart).map(t => t.id));
+  const customTasks = store.tasks.filter(t => !starterIds.has(t.id));
+  const nextStore: DailyRoutineStore = {
+    initialized: true,
+    tasks: [...buildStarterRoutineTasks(starterStart), ...customTasks],
+    completions: store.completions,
+    skips: store.skips.filter(s => !starterIds.has(s.taskId))
+  };
+  return saveDailyRoutineStore(nextStore);
 }
 
 export function updateTodayGoal(updates: Partial<DailyGoal>, dateStr?: string): DailyGoal {

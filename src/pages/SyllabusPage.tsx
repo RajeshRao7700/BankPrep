@@ -4,13 +4,15 @@ import {
   BookOpen,
   Search,
   CheckCircle2,
-  Clock,
   Flame,
   PlayCircle,
-  ExternalLink,
   ChevronRight,
   Filter,
-  Plus
+  Plus,
+  Trash2,
+  Sparkles,
+  X,
+  AlertCircle
 } from 'lucide-react';
 import { SUBJECTS } from '../lib/defaultData';
 import {
@@ -21,27 +23,104 @@ import {
   getPracticeRecords,
   getRevisionRecords,
   getAllSyllabusTopics,
+  addCustomTopic,
+  deleteCustomTopic,
   formatDateDMY
 } from '../lib/storage';
-import { SubjectCode, TopicStatus, UserTopicState } from '../lib/types';
+import { SubjectCode, SyllabusTopic, TopicStatus, UserTopicState } from '../lib/types';
 
 export const SyllabusPage: React.FC = () => {
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | 'all'>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [allTopics, setAllTopics] = useState<SyllabusTopic[]>(() => getAllSyllabusTopics());
   const [topicsState, setTopicsState] = useState<Record<string, UserTopicState>>({});
   const [courses, setCourses] = useState(getAllCourses());
   const [videoClasses, setVideoClasses] = useState(getAllVideoClasses());
   const [practiceRecords, setPracticeRecords] = useState(getPracticeRecords());
   const [revisionRecords, setRevisionRecords] = useState(getRevisionRecords());
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Add Custom Topic Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newTopicName, setNewTopicName] = useState('');
+  const [newSubjectCode, setNewSubjectCode] = useState<SubjectCode>('quant');
+  const [newTotalClasses, setNewTotalClasses] = useState<number>(10);
+  const [newTargetQuestions, setNewTargetQuestions] = useState<number>(150);
+  const [newCourseName, setNewCourseName] = useState('');
+  const [newCourseUrl, setNewCourseUrl] = useState('');
+  const [addModalError, setAddModalError] = useState<string | null>(null);
+
+  const reloadData = () => {
+    setAllTopics(getAllSyllabusTopics());
     setTopicsState(getInitialUserTopics());
     setCourses(getAllCourses());
     setVideoClasses(getAllVideoClasses());
     setPracticeRecords(getPracticeRecords());
     setRevisionRecords(getRevisionRecords());
+  };
+
+  useEffect(() => {
+    reloadData();
+    window.addEventListener('bankprep_data_updated', reloadData);
+    return () => window.removeEventListener('bankprep_data_updated', reloadData);
   }, []);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  const handleOpenAddModal = () => {
+    setAddModalError(null);
+    setNewTopicName('');
+    setNewSubjectCode(selectedSubject === 'all' ? 'quant' : selectedSubject);
+    setNewTotalClasses(10);
+    setNewTargetQuestions(150);
+    setNewCourseName('');
+    setNewCourseUrl('');
+    setIsAddModalOpen(true);
+  };
+
+  const handleCreateCustomTopic = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddModalError(null);
+
+    const trimmedName = newTopicName.trim();
+    if (!trimmedName) {
+      setAddModalError('Please enter a topic name.');
+      return;
+    }
+
+    const exists = allTopics.some(t => t.name.toLowerCase() === trimmedName.toLowerCase());
+    if (exists) {
+      setAddModalError('A topic with this name already exists in the syllabus.');
+      return;
+    }
+
+    const created = addCustomTopic({
+      name: trimmedName,
+      subjectCode: newSubjectCode,
+      totalClasses: Math.max(0, newTotalClasses || 0),
+      defaultTargetQuestions: Math.max(10, newTargetQuestions || 150),
+      courseName: newCourseName.trim(),
+      externalCourseUrl: newCourseUrl.trim()
+    });
+
+    setIsAddModalOpen(false);
+    reloadData();
+    showToast(`Added custom topic "${created.name}" (${newTotalClasses} classes)!`);
+  };
+
+  const handleDeleteCustomTopic = (topic: SyllabusTopic) => {
+    if (!window.confirm(`Remove custom topic "${topic.name}" and its associated classes?`)) {
+      return;
+    }
+    if (deleteCustomTopic(topic.id)) {
+      reloadData();
+      showToast(`Removed custom topic "${topic.name}".`);
+    }
+  };
 
   const handleStatusChange = (topicId: string, newStatus: TopicStatus) => {
     const updated = saveUserTopicState(topicId, {
@@ -50,8 +129,6 @@ export const SyllabusPage: React.FC = () => {
     });
     setTopicsState(prev => ({ ...prev, [topicId]: updated }));
   };
-
-  const allTopics = getAllSyllabusTopics();
 
   // Filtered Topics
   const filteredTopics = allTopics.filter(t => {
@@ -70,6 +147,14 @@ export const SyllabusPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed top-20 right-6 z-50 px-4 py-3 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-semibold shadow-xl flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+          {toastMsg}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -78,25 +163,26 @@ export const SyllabusPage: React.FC = () => {
             Banking Syllabus Master Tracker
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Complete predefined syllabus for SBI PO, IBPS PO & Clerk with individual video & practice metrics.
+            Complete syllabus for SBI PO, IBPS PO & Clerk — add custom topics anytime and track progress.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Link
-            to="/bulk-setup"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs shadow-md shadow-purple-500/20 transition-all"
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs shadow-md shadow-purple-500/20 transition-all"
           >
             <Plus className="w-4 h-4" />
             Add Custom Topic
-          </Link>
-          <Link
+          </button>
+          {/* <Link
             to="/bulk-setup"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-semibold text-xs shadow-md shadow-brand-500/20 hover:opacity-95 transition-all"
           >
             <PlayCircle className="w-4 h-4" />
             Bulk Course Setup
-          </Link>
+          </Link> */}
         </div>
       </div>
 
@@ -337,6 +423,17 @@ export const SyllabusPage: React.FC = () => {
                   <ChevronRight className="w-3.5 h-3.5" />
                 </Link>
 
+                {topic.isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCustomTopic(topic)}
+                    title="Delete custom topic"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 {/* <Link
                   to="/videos"
                   className="p-1 rounded-md text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -349,6 +446,164 @@ export const SyllabusPage: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Add Custom Topic Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Add Custom Syllabus Topic
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Add any topic to Maths, Reasoning or English from your side.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                aria-label="Close modal"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {addModalError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {addModalError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateCustomTopic} className="space-y-4">
+              {/* Subject Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Select Subject:
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {SUBJECTS.map(sub => (
+                    <button
+                      key={sub.code}
+                      type="button"
+                      onClick={() => setNewSubjectCode(sub.code)}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center gap-1 transition-all ${newSubjectCode === sub.code
+                          ? `${sub.bgLight} ${sub.bgDark} font-bold border-current shadow-sm ring-1 ring-current`
+                          : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                    >
+                      <span>{sub.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Topic Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Topic Name <span className="text-rose-500">*</span>:
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newTopicName}
+                  onChange={(e) => setNewTopicName(e.target.value)}
+                  placeholder="e.g. Data Sufficiency, Caselet DI, Banking Awareness..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Counts */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Total Video Classes:
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="300"
+                    value={newTotalClasses}
+                    onChange={(e) => setNewTotalClasses(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-center text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Auto-creates Class 1 .. Class {newTotalClasses}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Target Questions:
+                  </label>
+                  <input
+                    type="number"
+                    min="10"
+                    max="2000"
+                    value={newTargetQuestions}
+                    onChange={(e) => setNewTargetQuestions(Math.max(10, parseInt(e.target.value, 10) || 150))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-center text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+              </div>
+
+              {/* Course Batch Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Course / Batch Name (Optional):
+                </label>
+                <input
+                  type="text"
+                  value={newCourseName}
+                  onChange={(e) => setNewCourseName(e.target.value)}
+                  placeholder="e.g. YesOfficer / Adda247 / Testbook"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Course URL */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  External Course or Playlist URL (Optional):
+                </label>
+                <input
+                  type="url"
+                  value={newCourseUrl}
+                  onChange={(e) => setNewCourseUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md shadow-purple-500/20 transition-all flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Topic to Syllabus
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

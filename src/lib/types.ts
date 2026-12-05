@@ -96,7 +96,9 @@ export interface StudyTask {
   topicId?: string;
   taskType: TaskType;
   title: string;
-  targetDurationMinutes: number;
+  targetDurationMinutes?: number;
+  elapsedSeconds?: number;
+  timerStartedAt?: string;
   priority: 'High' | 'Medium' | 'Low';
   isCompleted: boolean;
   completedAt?: string;
@@ -184,5 +186,43 @@ export interface AppSettings {
   weeklyStructure: {
     [day: string]: string; // Monday to Sunday custom descriptions
   };
+}
+
+export type RoutineRecurrenceType = 'daily' | 'weekdays' | 'weekends' | 'custom' | 'none';
+
+export type RoutineCategory = 'quant' | 'reasoning' | 'english' | 'ca' | 'revision' | 'general';
+
+export interface DailyRoutineTask {
+  id: string;
+  title: string;
+  description?: string;
+  category: RoutineCategory;
+  color: string;
+  startTime: string; // HH:MM (24h)
+  endTime: string;   // HH:MM (24h)
+  recurrenceType: RoutineRecurrenceType;
+  recurrenceDays: number[]; // 0=Sun..6=Sat for custom recurrence
+  startDate: string; // YYYY-MM-DD
+  endDate: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface DailyRoutineCompletion {
+  taskId: string;
+  date: string; // YYYY-MM-DD
+  completedAt: string; // ISO timestamp
+}
+
+export interface DailyRoutineSkip {
+  taskId: string;
+  date: string; // YYYY-MM-DD
+}
+
+export interface DailyRoutineStore {
+  initialized: boolean;
+  tasks: DailyRoutineTask[];
+  completions: DailyRoutineCompletion[];
+  skips: DailyRoutineSkip[];
 }
 

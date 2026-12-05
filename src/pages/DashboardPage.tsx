@@ -15,7 +15,9 @@ import {
   TrendingUp,
   AlertCircle,
   PlayCircle,
-  Award
+  Award,
+  ListChecks,
+  Check
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -38,8 +40,12 @@ import {
   getUserProfile,
   getTodayGoal,
   getAllSyllabusTopics,
-  formatDateDMY
+  formatDateDMY,
+  getRoutineSummaryForDate,
+  toggleRoutineTaskCompletion,
+  getStudyTaskElapsedSeconds
 } from '../lib/storage';
+import { fmtTime, getLocalTodayYmd } from '../lib/routineSchedule';
 import { SubjectCode } from '../lib/types';
 
 export const DashboardPage: React.FC = () => {
@@ -50,16 +56,29 @@ export const DashboardPage: React.FC = () => {
   const [studyTasks, setStudyTasks] = useState(getStudyTasks());
   const [profile, setProfile] = useState(getUserProfile());
   const [todayGoal, setTodayGoal] = useState(getTodayGoal());
+  const [routineToday] = useState(() => getLocalTodayYmd());
+  const [routineSummary, setRoutineSummary] = useState(() => getRoutineSummaryForDate(getLocalTodayYmd()));
 
   useEffect(() => {
-    setTopicsState(getInitialUserTopics());
-    setVideoClasses(getAllVideoClasses());
-    setPracticeRecords(getPracticeRecords());
-    setRevisionRecords(getRevisionRecords());
-    setStudyTasks(getStudyTasks());
-    setProfile(getUserProfile());
-    setTodayGoal(getTodayGoal());
-  }, []);
+    const refreshAll = () => {
+      setTopicsState(getInitialUserTopics());
+      setVideoClasses(getAllVideoClasses());
+      setPracticeRecords(getPracticeRecords());
+      setRevisionRecords(getRevisionRecords());
+      setStudyTasks(getStudyTasks());
+      setProfile(getUserProfile());
+      setTodayGoal(getTodayGoal());
+      setRoutineSummary(getRoutineSummaryForDate(routineToday));
+    };
+    refreshAll();
+    window.addEventListener('bankprep_data_updated', refreshAll);
+    return () => window.removeEventListener('bankprep_data_updated', refreshAll);
+  }, [routineToday]);
+
+  const handleToggleRoutineTick = (taskId: string) => {
+    toggleRoutineTaskCompletion(taskId, routineToday);
+    setRoutineSummary(getRoutineSummaryForDate(routineToday));
+  };
 
   const handleToggleTask = (id: string) => {
     toggleStudyTask(id);
@@ -207,12 +226,12 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <Link
+          {/* <Link
             to="/bulk-setup"
             className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
           >
             Course Setup
-          </Link>
+          </Link> */}
           {/* <Link
             to="/practice"
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-brand-500/20 transition-all"
@@ -287,6 +306,85 @@ export const DashboardPage: React.FC = () => {
             3 Days
           </p>
           <p className="text-[10px] text-rose-600 mt-0.5">consistency streak</p>
+        </div>
+      </div>
+
+      {/* Today's Daily Routine Quick-Tick Card */}
+      <div className="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center">
+              <ListChecks className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Today&apos;s Daily Routine ({routineSummary.completedCount}/{routineSummary.totalCount})
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Date-wise recurring checklist · {routineSummary.percentage}% completed today
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <div className="w-28 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    routineSummary.percentage === 100 ? 'bg-emerald-500' : 'bg-brand-600'
+                  }`}
+                  style={{ width: `${routineSummary.percentage}%` }}
+                />
+              </div>
+              <span className="text-xs font-extrabold text-brand-600 dark:text-brand-400 tabular-nums">
+                {routineSummary.percentage}%
+              </span>
+            </div>
+
+            <Link
+              to="/routine"
+              className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline whitespace-nowrap"
+            >
+              Open Full Routine →
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {routineSummary.tasks.map(task => {
+            const isTicked = routineSummary.completions.some(c => c.taskId === task.id);
+            return (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => handleToggleRoutineTick(task.id)}
+                className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
+                  isTicked
+                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/40 opacity-80'
+                    : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 hover:border-brand-400'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+                    isTicked ? 'border-transparent text-white' : 'bg-white dark:bg-[#111827]'
+                  }`}
+                  style={isTicked ? { backgroundColor: task.color } : { borderColor: task.color }}
+                >
+                  {isTicked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-xs font-bold truncate ${
+                    isTicked ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'
+                  }`}>
+                    {task.title}
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    {fmtTime(task.startTime)} – {fmtTime(task.endTime)}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -404,7 +502,13 @@ export const DashboardPage: React.FC = () => {
                       </span>
                     </div>
                     <span className="text-[10px] font-semibold text-slate-400">
-                      {task.targetDurationMinutes}m
+                      {task.timerStartedAt
+                        ? '⏱ Running'
+                        : getStudyTaskElapsedSeconds(task) > 0
+                          ? `${Math.floor(getStudyTaskElapsedSeconds(task) / 60)}m ${getStudyTaskElapsedSeconds(task) % 60}s`
+                          : task.targetDurationMinutes
+                            ? `${task.targetDurationMinutes}m`
+                            : '—'}
                     </span>
                   </div>
                 ))
@@ -436,11 +540,14 @@ export const DashboardPage: React.FC = () => {
             <div className="mt-3 space-y-2.5">
               {recommendations.length === 0 ? (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 space-y-1">
-                  <p className="font-bold text-slate-700 dark:text-slate-300">Set Up Your Core Course!</p>
-                  <p>Visit Bulk Course Setup to configure your video lectures and jumpstart tailored daily recommendations.</p>
-                  <Link to="/bulk-setup" className="font-bold text-brand-600 inline-block mt-1">
-                    Configure Video Counts →
+                  <p className="font-bold text-slate-700 dark:text-slate-300">Start Your Syllabus & Daily Routine!</p>
+                  <p>Visit My Syllabus or Daily Routine to track your banking topics and daily tasks.</p>
+                  <Link to="/syllabus" className="font-bold text-brand-600 inline-block mt-1">
+                    Open My Syllabus →
                   </Link>
+                  {/* <Link to="/bulk-setup" className="font-bold text-brand-600 inline-block mt-1">
+                    Configure Video Counts →
+                  </Link> */}
                 </div>
               ) : (
                 recommendations.map((rec, i) => (
