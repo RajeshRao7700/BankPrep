@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, Outlet } from 'react-router-dom';
+import { PieChart, Pie, Cell, Tooltip } from 'recharts';
 import {
   LayoutDashboard,
   BookOpen,
@@ -24,7 +25,11 @@ import {
 import { ThemeToggle } from '../common/ThemeToggle';
 import { SupabaseStatusBadge } from '../common/SupabaseStatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { getTodayGoal } from '../../lib/storage';
+import {
+  getAllSyllabusTopics,
+  getInitialUserTopics,
+  getTodayGoal
+} from '../../lib/storage';
 
 const NAV_ITEMS: Array<{
   label: string;
@@ -52,12 +57,53 @@ export const AppLayout: React.FC = () => {
   const location = useLocation();
   const { user, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [, setSyllabusTick] = useState(0);
   const todayGoal = getTodayGoal();
+
+  useEffect(() => {
+    const refresh = () => setSyllabusTick(t => t + 1);
+    window.addEventListener('bankprep_syllabus_updated', refresh);
+    window.addEventListener('bankprep_data_updated', refresh);
+    return () => {
+      window.removeEventListener('bankprep_syllabus_updated', refresh);
+      window.removeEventListener('bankprep_data_updated', refresh);
+    };
+  }, []);
 
   // Calculate quick goal percentage
   const goalTarget = (todayGoal.targetHours || 6) + (todayGoal.targetVideos || 3) + (todayGoal.targetQuestions || 50);
   const goalDone = (todayGoal.completedHours || 0) + (todayGoal.completedVideos || 0) + (todayGoal.completedQuestions || 0);
   const goalPercent = Math.min(100, Math.round((goalDone / Math.max(1, goalTarget)) * 100));
+
+  // Aptitude & Reasoning Syllabus Pie Chart Stats
+  const allTopics = getAllSyllabusTopics();
+  const topicsState = getInitialUserTopics();
+
+  const buildSubjectChart = (code: 'quant' | 'reasoning', label: string, completedColor: string) => {
+    const subTopics = allTopics.filter(t => t.subjectCode === code);
+    const total = subTopics.length;
+    const completed = subTopics.filter(t => topicsState[t.id]?.status === 'Completed').length;
+    const left = Math.max(0, total - completed);
+    const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+    return {
+      code,
+      label,
+      total,
+      completed,
+      left,
+      pct,
+      completedColor,
+      data: [
+        { name: 'Completed', value: completed },
+        { name: 'Left', value: left }
+      ]
+    };
+  };
+
+  const syllabusCharts = [
+    buildSubjectChart('quant', 'Aptitude', '#3b82f6'),
+    buildSubjectChart('reasoning', 'Reasoning', '#10b981')
+  ];
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 font-sans transition-colors">
@@ -137,6 +183,84 @@ export const AppLayout: React.FC = () => {
               </Link>
             );
           })}
+
+          {/* Aptitude & Reasoning Syllabus Completion Pie Charts */}
+          <div className="pt-3 mt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="px-1 flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Syllabus Status
+              </span>
+              <Link
+                to="/syllabus"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="text-[10px] font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                View
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {syllabusCharts.map(chart => (
+                <Link
+                  key={chart.code}
+                  to="/syllabus"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  title={`${chart.label}: ${chart.completed} completed, ${chart.left} left`}
+                  className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1a233a] border border-slate-200/70 dark:border-slate-800 hover:border-brand-400 transition-colors flex flex-col items-center text-center"
+                >
+                  <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate w-full">
+                    {chart.label}
+                  </span>
+
+                  <div className="relative my-1.5 flex items-center justify-center">
+                    <PieChart width={64} height={64}>
+                      <Pie
+                        data={chart.data}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={17}
+                        outerRadius={28}
+                        startAngle={90}
+                        endAngle={-270}
+                        stroke="none"
+                        isAnimationActive={false}
+                      >
+                        <Cell fill={chart.completedColor} />
+                        <Cell fill="#cbd5e1" opacity={0.45} />
+                      </Pie>
+                      <Tooltip
+                        formatter={(value: any, name: any) => [`${value} topics`, name]}
+                        contentStyle={{
+                          fontSize: '10px',
+                          padding: '4px 8px',
+                          borderRadius: '8px',
+                          border: '1px solid #e2e8f0'
+                        }}
+                      />
+                    </PieChart>
+                    <span className="absolute text-[10px] font-black text-slate-800 dark:text-slate-100 pointer-events-none">
+                      {chart.pct}%
+                    </span>
+                  </div>
+
+                  <div className="w-full flex items-center justify-between text-[9px] font-semibold leading-tight pt-0.5 border-t border-slate-200/60 dark:border-slate-700/60">
+                    <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: chart.completedColor }}
+                      />
+                      {chart.completed}
+                    </span>
+                    <span className="text-slate-400">
+                      {chart.left} left
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Bottom User / Quick Target Card */}

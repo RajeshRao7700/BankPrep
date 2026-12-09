@@ -59,6 +59,9 @@ export function getActiveUserId(): string {
 export function setActiveUserId(userId: string): void {
   try {
     localStorage.setItem(CURRENT_USER_KEY, userId.trim());
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
+    }
   } catch (e) {}
 }
 
@@ -382,6 +385,10 @@ export function addCustomTopic(params: {
     params.notes || ''
   );
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
+  }
+
   return newTopic;
 }
 
@@ -407,6 +414,10 @@ export function deleteCustomTopic(topicId: string): boolean {
   const allStates = getInitialUserTopics();
   delete allStates[topicId];
   setLocal(STORAGE_KEYS.USER_TOPICS, allStates);
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
+  }
 
   return true;
 }
@@ -467,6 +478,9 @@ export function saveUserTopicState(topicId: string, updates: Partial<UserTopicSt
 
   all[topicId] = updated;
   setLocal(STORAGE_KEYS.USER_TOPICS, all);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
+  }
   return updated;
 }
 
