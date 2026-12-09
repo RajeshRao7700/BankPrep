@@ -237,6 +237,8 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   'Shopping',
   'Household Items',
   'Daily',
+  'BC1',
+  'BC2',
   'Other'
 ] as const;
 
