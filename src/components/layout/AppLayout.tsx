@@ -18,7 +18,8 @@ import {
   ChevronRight,
   GraduationCap,
   LogOut,
-  ListChecks
+  ListChecks,
+  Wallet
 } from 'lucide-react';
 import { ThemeToggle } from '../common/ThemeToggle';
 import { SupabaseStatusBadge } from '../common/SupabaseStatusBadge';
@@ -43,6 +44,7 @@ const NAV_ITEMS: Array<{
   // { label: 'Notes & Formula Book', path: '/notes', icon: BookMarked },
   { label: 'Performance Analytics', path: '/analytics', icon: BarChart3 },
   { label: 'Daily Goals', path: '/daily-goals', icon: Flame },
+  { label: 'Expense Tracker', path: '/expense-tracker', icon: Wallet },
   { label: 'Settings', path: '/settings', icon: Settings },
 ];
 

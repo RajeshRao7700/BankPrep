@@ -226,3 +226,40 @@ export interface DailyRoutineStore {
   skips: DailyRoutineSkip[];
 }
 
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  'PG Rent',
+  'Groceries',
+  'Food & Dining',
+  'Electricity',
+  'Internet / WiFi',
+  'Travel',
+  'Medical',
+  'Shopping',
+  'Household Items',
+  'Other'
+] as const;
+
+export type DefaultExpenseCategory = (typeof DEFAULT_EXPENSE_CATEGORIES)[number];
+
+export interface MonthlyBudgetRecord {
+  id: string;
+  userId: string;
+  month: string; // YYYY-MM
+  myContribution: number;
+  brotherContribution: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  userId: string;
+  expenseDate: string; // YYYY-MM-DD
+  category: string;
+  description?: string;
+  myAmount: number;
+  brotherAmount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+

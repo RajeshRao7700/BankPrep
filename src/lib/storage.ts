@@ -177,6 +177,17 @@ export function gatherUserCloudData(userId: string): UserCloudRecord {
     dailyGoals.__routine_v1 = dailyRoutine;
   }
 
+  const expBudgets = parseOr<Record<string, any> | null>('bankprep_expense_budgets', null);
+  const expItems = parseOr<any[] | null>('bankprep_expenses', null);
+  const expCats = parseOr<string[] | null>('bankprep_expense_categories', null);
+  if (expBudgets || expItems || expCats) {
+    dailyGoals.__expenses_v1 = {
+      budgets: expBudgets || {},
+      expenses: expItems || [],
+      categories: expCats || []
+    };
+  }
+
   return {
     user_id: userId,
     identifier,
@@ -236,6 +247,18 @@ export function populateLocalFromCloud(cloudRecord: UserCloudRecord): void {
       if (goalsCopy.__routine_v1) {
         localStorage.setItem(`${STORAGE_KEYS.DAILY_ROUTINE}_${userId}`, JSON.stringify(goalsCopy.__routine_v1));
         delete goalsCopy.__routine_v1;
+      }
+      if (goalsCopy.__expenses_v1) {
+        if (goalsCopy.__expenses_v1.budgets) {
+          localStorage.setItem(`bankprep_expense_budgets_${userId}`, JSON.stringify(goalsCopy.__expenses_v1.budgets));
+        }
+        if (goalsCopy.__expenses_v1.expenses) {
+          localStorage.setItem(`bankprep_expenses_${userId}`, JSON.stringify(goalsCopy.__expenses_v1.expenses));
+        }
+        if (goalsCopy.__expenses_v1.categories) {
+          localStorage.setItem(`bankprep_expense_categories_${userId}`, JSON.stringify(goalsCopy.__expenses_v1.categories));
+        }
+        delete goalsCopy.__expenses_v1;
       }
       localStorage.setItem(`${STORAGE_KEYS.DAILY_GOALS}_${userId}`, JSON.stringify(goalsCopy));
     }

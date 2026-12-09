@@ -15,6 +15,7 @@ import { RevisionCenterPage } from './pages/RevisionCenterPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DailyGoalsPage } from './pages/DailyGoalsPage';
 import { DailyRoutinePage } from './pages/DailyRoutinePage';
+import { ExpenseTrackerPage } from './pages/ExpenseTrackerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -68,6 +69,7 @@ export const App: React.FC = () => {
             {/* <Route path="/notes" element={<NotesFormulaPage />} /> */}
             <Route path="/analytics" element={<AnalyticsPage />} />
             <Route path="/daily-goals" element={<DailyGoalsPage />} />
+            <Route path="/expense-tracker" element={<ExpenseTrackerPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 
