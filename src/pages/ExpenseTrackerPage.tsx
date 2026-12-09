@@ -52,7 +52,8 @@ const CATEGORY_COLORS: Record<string, string> = {
   // Medical: 'bg-rose-500',
   Shopping: 'bg-pink-500',
   'Household Items': 'bg-indigo-500',
-  Other: 'bg-slate-500'
+  Other: 'bg-slate-500',
+  EMIs: 'bg-blue-500',
 
 };
 
