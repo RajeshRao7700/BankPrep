@@ -233,9 +233,10 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   'Electricity',
   'Internet / WiFi',
   'Travel',
-  'Medical',
+  'EMI',
   'Shopping',
   'Household Items',
+  'Daily',
   'Other'
 ] as const;
 
