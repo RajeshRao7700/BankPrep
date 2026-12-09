@@ -58,7 +58,8 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export const ExpenseTrackerPage: React.FC = () => {
   const { user } = useAuth();
-  const userId = user?.id || getActiveUserId();
+  const activeId = getActiveUserId();
+  const userId = activeId && activeId !== 'usr_logged_out' ? activeId : (user?.id || 'usr_default');
 
   // Month & Data State
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getLocalCurrentMonth());

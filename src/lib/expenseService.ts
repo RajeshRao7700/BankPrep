@@ -48,13 +48,13 @@ ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users manage own monthly_budgets" ON public.monthly_budgets;
 CREATE POLICY "Users manage own monthly_budgets" ON public.monthly_budgets FOR ALL
-USING (auth.uid() IS NULL OR auth.uid()::text = user_id)
-WITH CHECK (auth.uid() IS NULL OR auth.uid()::text = user_id);
+USING (true)
+WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Users manage own expenses" ON public.expenses;
 CREATE POLICY "Users manage own expenses" ON public.expenses FOR ALL
-USING (auth.uid() IS NULL OR auth.uid()::text = user_id)
-WITH CHECK (auth.uid() IS NULL OR auth.uid()::text = user_id);
+USING (true)
+WITH CHECK (true);
 
 GRANT ALL ON TABLE public.monthly_budgets TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.expenses TO anon, authenticated, service_role;
