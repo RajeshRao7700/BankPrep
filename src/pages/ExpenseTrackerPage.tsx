@@ -48,11 +48,12 @@ const CATEGORY_COLORS: Record<string, string> = {
   'Food & Dining': 'bg-orange-500',
   Electricity: 'bg-amber-500',
   'Internet / WiFi': 'bg-cyan-500',
-  Travel: 'bg-blue-500',
-  Medical: 'bg-rose-500',
+  EMI: 'bg-blue-500',
+  // Medical: 'bg-rose-500',
   Shopping: 'bg-pink-500',
   'Household Items': 'bg-indigo-500',
   Other: 'bg-slate-500'
+
 };
 
 export const ExpenseTrackerPage: React.FC = () => {
@@ -441,11 +442,10 @@ export const ExpenseTrackerPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowSqlModal(true)}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                tablesReady && dataSource === 'supabase'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
-              }`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${tablesReady && dataSource === 'supabase'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
+                }`}
               title="View Supabase table status & SQL"
             >
               <Database className="w-3 h-3" />
@@ -475,11 +475,10 @@ export const ExpenseTrackerPage: React.FC = () => {
             <button
               type="button"
               onClick={() => handleMonthChange(getLocalCurrentMonth())}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
-                selectedMonth === getLocalCurrentMonth()
-                  ? 'bg-purple-600 text-white'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${selectedMonth === getLocalCurrentMonth()
+                ? 'bg-purple-600 text-white'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
             >
               This Month
             </button>
@@ -661,48 +660,43 @@ export const ExpenseTrackerPage: React.FC = () => {
 
         {/* Card 3: Remaining Balance */}
         <div
-          className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between ${
-            remainingBalance >= 0
-              ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50'
-              : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
-          }`}
+          className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between ${remainingBalance >= 0
+            ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50'
+            : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+            }`}
         >
           <div className="flex items-center justify-between">
             <span
-              className={`text-[11px] font-bold uppercase tracking-wider ${
-                remainingBalance >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-rose-700 dark:text-rose-400'
-              }`}
+              className={`text-[11px] font-bold uppercase tracking-wider ${remainingBalance >= 0
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-rose-700 dark:text-rose-400'
+                }`}
             >
               Remaining Balance
             </span>
             <span
-              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                remainingBalance >= 0
-                  ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300'
-              }`}
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${remainingBalance >= 0
+                ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300'
+                }`}
             >
               <IndianRupee className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-3">
             <p
-              className={`text-2xl font-black tabular-nums ${
-                remainingBalance >= 0
-                  ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-rose-700 dark:text-rose-300'
-              }`}
+              className={`text-2xl font-black tabular-nums ${remainingBalance >= 0
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-rose-700 dark:text-rose-300'
+                }`}
             >
               {formatINR(remainingBalance)}
             </p>
             <p
-              className={`text-[11px] mt-1 font-medium ${
-                remainingBalance >= 0
-                  ? 'text-emerald-700/80 dark:text-emerald-400'
-                  : 'text-rose-700 dark:text-rose-300'
-              }`}
+              className={`text-[11px] mt-1 font-medium ${remainingBalance >= 0
+                ? 'text-emerald-700/80 dark:text-emerald-400'
+                : 'text-rose-700 dark:text-rose-300'
+                }`}
             >
               {remainingBalance >= 0
                 ? `${Math.max(0, 100 - budgetUsedPct)}% of monthly budget left`
@@ -904,22 +898,20 @@ export const ExpenseTrackerPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setQuickTarget('me')}
-                    className={`px-2 py-0.5 rounded-md transition-colors ${
-                      quickTarget === 'me'
-                        ? 'bg-purple-600 text-white'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${quickTarget === 'me'
+                      ? 'bg-purple-600 text-white'
+                      : 'text-slate-500 dark:text-slate-400'
+                      }`}
                   >
                     Me
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickTarget('brother')}
-                    className={`px-2 py-0.5 rounded-md transition-colors ${
-                      quickTarget === 'brother'
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${quickTarget === 'brother'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-500 dark:text-slate-400'
+                      }`}
                   >
                     Brother
                   </button>
@@ -982,11 +974,10 @@ export const ExpenseTrackerPage: React.FC = () => {
             {/* 80% Budget Warning Banner */}
             {budgetUsedPct >= 80 && (
               <div
-                className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs ${
-                  budgetUsedPct >= 100
-                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
-                }`}
+                className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs ${budgetUsedPct >= 100
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                  }`}
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
@@ -1011,26 +1002,24 @@ export const ExpenseTrackerPage: React.FC = () => {
                   Monthly Budget Usage
                 </span>
                 <span
-                  className={`font-extrabold tabular-nums ${
-                    budgetUsedPct >= 100
-                      ? 'text-rose-600'
-                      : budgetUsedPct >= 80
-                        ? 'text-amber-600'
-                        : 'text-purple-600 dark:text-purple-400'
-                  }`}
+                  className={`font-extrabold tabular-nums ${budgetUsedPct >= 100
+                    ? 'text-rose-600'
+                    : budgetUsedPct >= 80
+                      ? 'text-amber-600'
+                      : 'text-purple-600 dark:text-purple-400'
+                    }`}
                 >
                   {budgetUsedPct}% used ({formatINR(combinedMonthTotal)} / {formatINR(totalBudget)})
                 </span>
               </div>
               <div className="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    budgetUsedPct >= 100
-                      ? 'bg-rose-600'
-                      : budgetUsedPct >= 80
-                        ? 'bg-amber-500'
-                        : 'bg-purple-600'
-                  }`}
+                  className={`h-full rounded-full transition-all duration-500 ${budgetUsedPct >= 100
+                    ? 'bg-rose-600'
+                    : budgetUsedPct >= 80
+                      ? 'bg-amber-500'
+                      : 'bg-purple-600'
+                    }`}
                   style={{ width: `${Math.min(100, budgetUsedPct)}%` }}
                 />
               </div>
@@ -1130,9 +1119,8 @@ export const ExpenseTrackerPage: React.FC = () => {
                     </div>
                     <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          CATEGORY_COLORS[item.category] || 'bg-purple-600'
-                        }`}
+                        className={`h-full rounded-full transition-all duration-500 ${CATEGORY_COLORS[item.category] || 'bg-purple-600'
+                          }`}
                         style={{ width: `${item.pct}%` }}
                       />
                     </div>
@@ -1256,9 +1244,8 @@ export const ExpenseTrackerPage: React.FC = () => {
                         <td className="py-3 px-4">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300">
                             <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                CATEGORY_COLORS[item.category] || 'bg-purple-600'
-                              }`}
+                              className={`w-1.5 h-1.5 rounded-full ${CATEGORY_COLORS[item.category] || 'bg-purple-600'
+                                }`}
                             />
                             {item.category}
                           </span>
