@@ -26,7 +26,9 @@ import { ThemeToggle } from '../common/ThemeToggle';
 import { SupabaseStatusBadge } from '../common/SupabaseStatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import {
+  getAllCourses,
   getAllSyllabusTopics,
+  getAllVideoClasses,
   getInitialUserTopics,
   getTodayGoal
 } from '../../lib/storage';
@@ -75,23 +77,48 @@ export const AppLayout: React.FC = () => {
   const goalDone = (todayGoal.completedHours || 0) + (todayGoal.completedVideos || 0) + (todayGoal.completedQuestions || 0);
   const goalPercent = Math.min(100, Math.round((goalDone / Math.max(1, goalTarget)) * 100));
 
-  // Aptitude & Reasoning Syllabus Pie Chart Stats
+  // Aptitude & Reasoning Syllabus Pie Chart Stats (calculated per individual class)
   const allTopics = getAllSyllabusTopics();
   const topicsState = getInitialUserTopics();
+  const videoClasses = getAllVideoClasses();
+  const courses = getAllCourses();
 
   const buildSubjectChart = (code: 'quant' | 'reasoning', label: string, completedColor: string) => {
     const subTopics = allTopics.filter(t => t.subjectCode === code);
-    const total = subTopics.length;
-    const completed = subTopics.filter(t => topicsState[t.id]?.status === 'Completed').length;
+    let total = 0;
+    let completed = 0;
+
+    subTopics.forEach(t => {
+      const classes = videoClasses[t.id] || [];
+      const topicTotal = Math.max(classes.length, courses[t.id]?.totalClasses || 0, t.defaultTotalClasses || 0);
+      if (topicTotal > 0) {
+        const checked = classes.filter(c => c.isCompleted).length;
+        const topicDone = topicsState[t.id]?.status === 'Completed' ? topicTotal : Math.min(topicTotal, checked);
+        total += topicTotal;
+        completed += topicDone;
+      } else {
+        total += 1;
+        completed += topicsState[t.id]?.status === 'Completed' ? 1 : 0;
+      }
+    });
+
     const left = Math.max(0, total - completed);
-    const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+    const rawPct = total > 0 ? (completed / total) * 100 : 0;
+    const roundedOneDecimal = Math.round(rawPct * 10) / 10;
+    const pctLabel =
+      completed === 0
+        ? '0%'
+        : completed === total
+          ? '100%'
+          : `${Math.max(0.1, roundedOneDecimal).toFixed(1)}%`;
+
     return {
       code,
       label,
       total,
       completed,
       left,
-      pct,
+      pctLabel,
       completedColor,
       data: [
         { name: 'Completed', value: completed },
@@ -205,7 +232,7 @@ export const AppLayout: React.FC = () => {
                   key={chart.code}
                   to="/syllabus"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  title={`${chart.label}: ${chart.completed} completed, ${chart.left} left`}
+                  title={`${chart.label}: ${chart.completed} classes completed, ${chart.left} classes left (${chart.pctLabel})`}
                   className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1a233a] border border-slate-200/70 dark:border-slate-800 hover:border-brand-400 transition-colors flex flex-col items-center text-center"
                 >
                   <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate w-full">
@@ -213,15 +240,15 @@ export const AppLayout: React.FC = () => {
                   </span>
 
                   <div className="relative my-1.5 flex items-center justify-center">
-                    <PieChart width={64} height={64}>
+                    <PieChart width={66} height={66}>
                       <Pie
                         data={chart.data}
                         dataKey="value"
                         nameKey="name"
                         cx="50%"
                         cy="50%"
-                        innerRadius={17}
-                        outerRadius={28}
+                        innerRadius={19}
+                        outerRadius={29}
                         startAngle={90}
                         endAngle={-270}
                         stroke="none"
@@ -231,7 +258,8 @@ export const AppLayout: React.FC = () => {
                         <Cell fill="#cbd5e1" opacity={0.45} />
                       </Pie>
                       <Tooltip
-                        formatter={(value: any, name: any) => [`${value} topics`, name]}
+                        formatter={(value: any, name: any) => [`${value} classes`, name]}
+                        wrapperStyle={{ zIndex: 100 }}
                         contentStyle={{
                           fontSize: '10px',
                           padding: '4px 8px',
@@ -240,8 +268,8 @@ export const AppLayout: React.FC = () => {
                         }}
                       />
                     </PieChart>
-                    <span className="absolute text-[10px] font-black text-slate-800 dark:text-slate-100 pointer-events-none">
-                      {chart.pct}%
+                    <span className="absolute text-[9px] font-black text-slate-800 dark:text-slate-100 pointer-events-none tabular-nums">
+                      {chart.pctLabel}
                     </span>
                   </div>
 

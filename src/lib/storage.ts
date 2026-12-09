@@ -610,6 +610,10 @@ export function saveTopicCourseConfig(
   allVideoClasses[topicId] = newClasses;
   setLocal(STORAGE_KEYS.VIDEO_CLASSES, allVideoClasses);
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
+  }
+
   return { config, classes: newClasses };
 }
 
@@ -666,8 +670,14 @@ export function toggleVideoClass(topicId: string, classNumber: number, customDat
     });
   } else if (completedCount > 0) {
     if (currentState?.status === 'Not Started' || currentState?.status === 'Completed') {
-      saveUserTopicState(topicId, { status: 'Learning' });
+      saveUserTopicState(topicId, { status: 'Learning', completedDate: undefined });
     }
+  } else if (completedCount === 0 && currentState?.status === 'Completed') {
+    saveUserTopicState(topicId, { status: 'Not Started', completedDate: undefined });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
   }
 
   return target;
@@ -719,6 +729,21 @@ export function updateVideoClassMeta(
       status: 'Completed',
       completedDate: formatDateDMY(target.completedAt || new Date().toISOString())
     });
+  } else if (completedCount > 0) {
+    const allTopicsState = getInitialUserTopics();
+    const currentState = allTopicsState[topicId];
+    if (currentState?.status === 'Not Started' || currentState?.status === 'Completed') {
+      saveUserTopicState(topicId, { status: 'Learning', completedDate: undefined });
+    }
+  } else if (completedCount === 0) {
+    const allTopicsState = getInitialUserTopics();
+    if (allTopicsState[topicId]?.status === 'Completed') {
+      saveUserTopicState(topicId, { status: 'Not Started', completedDate: undefined });
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bankprep_syllabus_updated'));
   }
 
   return target;
